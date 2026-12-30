@@ -322,6 +322,49 @@ body {
   color: var(--muted);
 }
 
+/* Manual "line up" alignment */
+.method-switch {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--panel-2);
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+.manual-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 10px;
+}
+
+.manual-controls .range input[type="range"] {
+  width: 140px;
+}
+
+.manual-canvas-wrap {
+  position: relative;
+  line-height: 0;
+  background: #0c0d10;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.manual-canvas {
+  display: block;
+  width: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.manual-canvas:active {
+  cursor: grabbing;
+}
+
 /* Points list */
 .points-list {
   max-height: 220px;

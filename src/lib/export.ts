@@ -123,6 +123,7 @@ export function buildAlignmentJSON(
     warp: {
       type: result?.warpType ?? "homography",
       matrix: result?.homography,
+      similarity: result?.similarity,
     },
     controlPoints: ready.map((p, i) => ({
       index: i + 1,

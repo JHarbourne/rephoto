@@ -30,7 +30,32 @@ export interface LoadedImage {
   name: string;
 }
 
-export type WarpType = "homography" | "tps";
+export type WarpType = "homography" | "tps" | "manual";
+
+/**
+ * How the modern image is aligned to the historic one.
+ *  - "manual": drag / pinch / rotate the modern photo over the historic as a
+ *    rigid rectangle (a similarity transform). It can only move, rotate and
+ *    uniformly scale, so it can never distort the photo. The simple default.
+ *  - "points": the clever, fragile path — place matching point pairs and solve
+ *    a homography or thin-plate-spline warp. Kept behind an "Advanced" switch.
+ */
+export type AlignMethod = "manual" | "points";
+
+/**
+ * A similarity transform (translate + rotate + uniform scale) mapping a point
+ * in modern-image pixels to historic-frame pixels:
+ *   f = scale · R(rotation) · m + (tx, ty)
+ * Deliberately has no shear or perspective term, so straight lines stay
+ * straight and the photo cannot bow or keystone.
+ */
+export interface SimilarityTransform {
+  tx: number;
+  ty: number;
+  scale: number;
+  /** Radians, clockwise in image space. */
+  rotation: number;
+}
 
 export type PreviewMode = "slider" | "opacity" | "blink";
 
@@ -55,6 +80,8 @@ export interface AlignmentResult {
   warpType: WarpType;
   /** Row-major 3x3 homography (modern -> historic). Present for homography. */
   homography?: number[];
+  /** The similarity transform used. Present for manual alignment. */
+  similarity?: SimilarityTransform;
   /** Mean reprojection error of control points, in pixels. */
   rmsError: number;
 }
@@ -69,6 +96,8 @@ export interface AlignmentJSON {
     type: WarpType;
     /** Row-major 3x3, modern -> historic (homography only). */
     matrix?: number[];
+    /** Similarity transform (manual alignment only). */
+    similarity?: SimilarityTransform;
   };
   controlPoints: Array<{
     index: number;

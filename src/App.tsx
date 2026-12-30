@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import CameraOverlay from "./components/CameraOverlay";
 import ImagePanel from "./components/ImagePanel";
+import ManualAlign from "./components/ManualAlign";
 import PreviewPanel from "./components/PreviewPanel";
-import { align, completePairs, minPoints } from "./lib/align";
+import { align, alignManual, completePairs, minPoints } from "./lib/align";
 import {
   buildAlignmentJSON,
   exportAlignmentJSON,
   exportImages,
 } from "./lib/export";
+import {
+  fitTransform,
+  setRotationAboutCentre,
+  zoomAboutCentre,
+} from "./lib/similarity";
 import { loadOpenCV } from "./opencv/loadOpenCV";
 import type {
+  AlignMethod,
   AlignmentResult,
   CropRect,
   LoadedImage,
@@ -17,6 +24,7 @@ import type {
   PreviewMode,
   Selection,
   Side,
+  SimilarityTransform,
   WarpType,
 } from "./types";
 
@@ -50,6 +58,13 @@ export default function App() {
   const [cvReady, setCvReady] = useState(false);
   const [historic, setHistoric] = useState<LoadedImage | null>(null);
   const [modern, setModern] = useState<LoadedImage | null>(null);
+  // Alignment method. "manual" (drag/pinch/rotate — simple, can't distort) is
+  // the default; "points" is the clever homography/TPS path, kept for careful
+  // desktop work.
+  const [method, setMethod] = useState<AlignMethod>("manual");
+  const [transform, setTransform] = useState<SimilarityTransform | null>(null);
+  const [manualOpacity, setManualOpacity] = useState(0.5);
+
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [addMode, setAddMode] = useState(true);
@@ -96,8 +111,10 @@ export default function App() {
     }
   }, [historic, modern, pairs, warpType, smoothing]);
 
-  // Live preview: recompute automatically (debounced) as points change.
+  // Live preview (points mode): recompute automatically (debounced) as the
+  // control points change.
   useEffect(() => {
+    if (method !== "points") return;
     if (!canAlign) {
       if (readyCount < need) setResult(null);
       return;
@@ -105,7 +122,33 @@ export default function App() {
     const id = window.setTimeout(doAlign, 180);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAlign, pairs, warpType, historic, modern, smoothing]);
+  }, [method, canAlign, pairs, warpType, historic, modern, smoothing]);
+
+  // When both photos are loaded in manual mode, seed a starting transform that
+  // fits the modern photo into the historic frame.
+  useEffect(() => {
+    if (method === "manual" && historic && modern && !transform) {
+      setTransform(
+        fitTransform(historic.width, historic.height, modern.width, modern.height)
+      );
+    }
+  }, [method, historic, modern, transform]);
+
+  // Live preview (manual mode): re-render the aligned result (debounced) as the
+  // transform changes. Cheap — it's just a canvas draw, no solver.
+  useEffect(() => {
+    if (method !== "manual" || !historic || !modern || !transform) return;
+    const id = window.setTimeout(() => {
+      try {
+        setResult(alignManual(historic, modern, transform));
+        setError(null);
+      } catch (e) {
+        setResult(null);
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [method, historic, modern, transform]);
 
   const handleFile = async (side: Side, file: File) => {
     try {
@@ -114,6 +157,7 @@ export default function App() {
       else setModern(img);
       setResult(null);
       setCrop(null);
+      setTransform(null); // refit the manual overlay to the new photo
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -167,6 +211,41 @@ export default function App() {
     if (result) setCrop(result.coverage);
   };
 
+  const switchMethod = (m: AlignMethod) => {
+    setMethod(m);
+    setResult(null);
+    setCrop(null);
+    setSelection(null);
+    setError(null);
+  };
+
+  // Manual-mode controls, all acting about the historic frame centre.
+  const rotationDeg = transform ? (transform.rotation * 180) / Math.PI : 0;
+  const normRotationDeg = ((rotationDeg + 180) % 360 + 360) % 360 - 180;
+  const setRotationDeg = (deg: number) => {
+    if (!historic || !transform) return;
+    setTransform(
+      setRotationAboutCentre(
+        transform,
+        (deg * Math.PI) / 180,
+        historic.width,
+        historic.height
+      )
+    );
+  };
+  const zoomManual = (factor: number) => {
+    if (!historic || !transform) return;
+    setTransform(zoomAboutCentre(transform, factor, historic.width, historic.height));
+  };
+  const fitManual = () => {
+    if (historic && modern) {
+      setTransform(
+        fitTransform(historic.width, historic.height, modern.width, modern.height)
+      );
+      setCrop(null);
+    }
+  };
+
   // From the live-camera "ghost overlay" mode: hand the captured frame to the
   // aligner as the modern image. (Saving to Photos is offered in the camera
   // review screen, not forced here.)
@@ -176,6 +255,7 @@ export default function App() {
       setModern(img);
       setResult(null);
       setCrop(null);
+      setTransform(null);
       setError(null);
       setView("align");
     } catch (e) {
@@ -290,65 +370,193 @@ export default function App() {
 
         <div className="sep" />
 
-        <button
-          className={`btn ${addMode ? "active" : ""}`}
-          onClick={() => setAddMode((v) => !v)}
-        >
-          {addMode ? "Add point mode: ON" : "Add point mode: OFF"}
-        </button>
-        <button className="btn" onClick={deleteSelected} disabled={!selection}>
-          Delete selected point
-        </button>
-        <div className="sep" />
+        <div className="method-switch" role="group" aria-label="Alignment method">
+          <button
+            className={`chip ${method === "manual" ? "active" : ""}`}
+            onClick={() => switchMethod("manual")}
+          >
+            Line up
+          </button>
+          <button
+            className={`chip ${method === "points" ? "active" : ""}`}
+            onClick={() => switchMethod("points")}
+          >
+            Points (advanced)
+          </button>
+        </div>
 
-        <label className="warp-select">
-          Warp:
-          <select
-            value={warpType}
-            onChange={(e) => setWarpType(e.target.value as WarpType)}
-          >
-            <option value="homography">Homography (4+ pts)</option>
-            <option value="tps">Thin plate spline (3+ pts)</option>
-          </select>
-        </label>
-        {warpType === "tps" && (
-          <label
-            className="stiffness"
-            title="Low = hit every point exactly (can bow flat walls). High = stiffer, straighter warp."
-          >
-            Stiffness
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={smoothing}
-              onChange={(e) => setSmoothing(Number(e.target.value))}
-            />
-          </label>
+        {method === "points" && (
+          <>
+            <div className="sep" />
+            <button
+              className={`btn ${addMode ? "active" : ""}`}
+              onClick={() => setAddMode((v) => !v)}
+            >
+              {addMode ? "Add point mode: ON" : "Add point mode: OFF"}
+            </button>
+            <button
+              className="btn"
+              onClick={deleteSelected}
+              disabled={!selection}
+            >
+              Delete selected point
+            </button>
+            <div className="sep" />
+            <label className="warp-select">
+              Warp:
+              <select
+                value={warpType}
+                onChange={(e) => setWarpType(e.target.value as WarpType)}
+              >
+                <option value="homography">Homography (4+ pts)</option>
+                <option value="tps">Thin plate spline (3+ pts)</option>
+              </select>
+            </label>
+            {warpType === "tps" && (
+              <label
+                className="stiffness"
+                title="Low = hit every point exactly (can bow flat walls). High = stiffer, straighter warp."
+              >
+                Stiffness
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={smoothing}
+                  onChange={(e) => setSmoothing(Number(e.target.value))}
+                />
+              </label>
+            )}
+            <button className="btn primary" onClick={doAlign} disabled={!canAlign}>
+              Align
+            </button>
+          </>
         )}
-        <button className="btn primary" onClick={doAlign} disabled={!canAlign}>
-          Align
-        </button>
       </div>
 
-      <p className="hint-line">
-        Tap the same feature on both photos to add a numbered pair.{" "}
-        <strong>Pinch to zoom</strong> for precise placement, drag a point to
-        move it, or tap a point then “Delete selected point”.
-      </p>
+      {method === "manual" ? (
+        <>
+          <p className="hint-line">
+            Drag the faint photo to move it; <strong>pinch</strong> (or scroll)
+            to zoom and rotate, until it sits over the one beneath. It can only
+            slide, turn and scale — it will never bend the picture.
+          </p>
+
+          {historic && modern ? (
+            <>
+              <div className="manual-controls">
+                <label className="range">
+                  Ghost
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.01}
+                    value={manualOpacity}
+                    onChange={(e) => setManualOpacity(Number(e.target.value))}
+                  />
+                </label>
+                <label className="range">
+                  Rotate
+                  <input
+                    type="range"
+                    min={-180}
+                    max={180}
+                    step={0.5}
+                    value={Math.round(normRotationDeg)}
+                    onChange={(e) => setRotationDeg(Number(e.target.value))}
+                    disabled={!transform}
+                  />
+                </label>
+                <button
+                  className="btn"
+                  onClick={() => zoomManual(1 / 1.1)}
+                  disabled={!transform}
+                  aria-label="Zoom out"
+                >
+                  – Zoom
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => zoomManual(1.1)}
+                  disabled={!transform}
+                  aria-label="Zoom in"
+                >
+                  Zoom +
+                </button>
+                <button className="btn" onClick={fitManual}>
+                  Fit
+                </button>
+              </div>
+              {transform && (
+                <ManualAlign
+                  historic={historic}
+                  modern={modern}
+                  transform={transform}
+                  opacity={manualOpacity}
+                  onChange={setTransform}
+                />
+              )}
+            </>
+          ) : (
+            <div className="preview-empty">
+              Upload a <strong>historic</strong> and a <strong>modern</strong>{" "}
+              photo to line them up — or capture one in Camera overlay.
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="hint-line">
+            Tap the same feature on both photos to add a numbered pair.{" "}
+            <strong>Pinch to zoom</strong> for precise placement, drag a point to
+            move it, or tap a point then “Delete selected point”.
+          </p>
+          <main className="editors">
+            <ImagePanel
+              title="Historic"
+              side="historic"
+              image={historic}
+              pairs={pairs}
+              selection={selection}
+              showPoints={showPoints}
+              addMode={addMode}
+              onPlace={handlePlace}
+              onSelect={handleSelect}
+              onMove={handleMove}
+              onFile={handleFile}
+            />
+            <ImagePanel
+              title="Modern"
+              side="modern"
+              image={modern}
+              pairs={pairs}
+              selection={selection}
+              showPoints={showPoints}
+              addMode={addMode}
+              onPlace={handlePlace}
+              onSelect={handleSelect}
+              onMove={handleMove}
+              onFile={handleFile}
+            />
+          </main>
+        </>
+      )}
 
       <div className="status-bar">
-        <span>
-          Matched pairs: <strong>{readyCount}</strong>
-          {readyCount < need && historic && modern && (
-            <em>
-              {" "}
-              (need {need} for {warpType})
-            </em>
-          )}
-        </span>
-        {result && (
+        {method === "points" && (
+          <span>
+            Matched pairs: <strong>{readyCount}</strong>
+            {readyCount < need && historic && modern && (
+              <em>
+                {" "}
+                (need {need} for {warpType})
+              </em>
+            )}
+          </span>
+        )}
+        {method === "points" && result && (
           <span>
             Alignment error: <strong>{result.rmsError.toFixed(2)} px</strong>
           </span>
@@ -359,35 +567,6 @@ export default function App() {
         </span>
         {error && <span className="err">⚠ {error}</span>}
       </div>
-
-      <main className="editors">
-        <ImagePanel
-          title="Historic"
-          side="historic"
-          image={historic}
-          pairs={pairs}
-          selection={selection}
-          showPoints={showPoints}
-          addMode={addMode}
-          onPlace={handlePlace}
-          onSelect={handleSelect}
-          onMove={handleMove}
-          onFile={handleFile}
-        />
-        <ImagePanel
-          title="Modern"
-          side="modern"
-          image={modern}
-          pairs={pairs}
-          selection={selection}
-          showPoints={showPoints}
-          addMode={addMode}
-          onPlace={handlePlace}
-          onSelect={handleSelect}
-          onMove={handleMove}
-          onFile={handleFile}
-        />
-      </main>
 
       <section className="preview-section">
         <div className="preview-intro">
@@ -449,14 +628,16 @@ export default function App() {
             </label>
           )}
 
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={showPoints}
-              onChange={(e) => setShowPoints(e.target.checked)}
-            />
-            Show control points
-          </label>
+          {method === "points" && (
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={showPoints}
+                onChange={(e) => setShowPoints(e.target.checked)}
+              />
+              Show control points
+            </label>
+          )}
         </div>
 
         <PreviewPanel
@@ -466,24 +647,28 @@ export default function App() {
           opacity={opacity}
           sliderPos={sliderPos}
           blinkSpeed={blinkSpeed}
-          showPoints={showPoints}
+          showPoints={showPoints && method === "points"}
           pairs={pairs}
           onSliderChange={setSliderPos}
         />
 
-        <PointsList
-          pairs={pairs}
-          selection={selection}
-          onSelect={setSelection}
-          onDelete={(pairId, side) => {
-            setPairs((prev) =>
-              prev
-                .map((p) => (p.id === pairId ? { ...p, [side]: undefined } : p))
-                .filter((p) => p.historic || p.modern)
-            );
-            setSelection(null);
-          }}
-        />
+        {method === "points" && (
+          <PointsList
+            pairs={pairs}
+            selection={selection}
+            onSelect={setSelection}
+            onDelete={(pairId, side) => {
+              setPairs((prev) =>
+                prev
+                  .map((p) =>
+                    p.id === pairId ? { ...p, [side]: undefined } : p
+                  )
+                  .filter((p) => p.historic || p.modern)
+              );
+              setSelection(null);
+            }}
+          />
+        )}
       </section>
 
       <div className="finish-bar">
@@ -501,21 +686,42 @@ export default function App() {
           className="btn"
           onClick={onExportJSON}
           disabled={!historic || !modern}
-          title="A small data file recording your points and the warp — for reproducing or editing the alignment later. Most people won't need it."
+          title="A small data file recording this alignment — for reproducing or editing it later. Most people won't need it."
         >
           Export alignment JSON
         </button>
-        <button className="btn danger" onClick={resetPoints} disabled={!pairs.length}>
-          Clear all points
-        </button>
+        {method === "manual" ? (
+          <button className="btn danger" onClick={fitManual} disabled={!transform}>
+            Reset position
+          </button>
+        ) : (
+          <button
+            className="btn danger"
+            onClick={resetPoints}
+            disabled={!pairs.length}
+          >
+            Clear all points
+          </button>
+        )}
       </div>
 
       <footer className="app-footer">
-        Point tips: turn on <strong>Add point mode</strong>, then click the same
-        feature (a window corner, roofline, kerb edge) on the historic image and
-        again on the modern image to make a numbered pair. Turn Add mode off to
-        drag points. Spread 6–10 points across the whole frame for the steadiest
-        alignment.
+        {method === "manual" ? (
+          <>
+            Line-up tips: get the two photos to roughly the same size first (
+            <strong>Fit</strong>, then zoom), then nudge and rotate until a
+            straight edge — a roofline or kerb — sits on top of itself. Use{" "}
+            <strong>blink</strong> in the preview to spot anything still drifting.
+          </>
+        ) : (
+          <>
+            Point tips: turn on <strong>Add point mode</strong>, then click the
+            same feature (a window corner, roofline, kerb edge) on the historic
+            image and again on the modern image to make a numbered pair. Turn Add
+            mode off to drag points. Spread 6–10 points across the whole frame for
+            the steadiest alignment.
+          </>
+        )}
         <span className="app-meta">
           <span>Rephoto v{__APP_VERSION__}</span>
           <a

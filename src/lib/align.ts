@@ -1,5 +1,12 @@
 import { getCV } from "../opencv/loadOpenCV";
-import type { AlignmentResult, LoadedImage, Pair, WarpType } from "../types";
+import type {
+  AlignmentResult,
+  LoadedImage,
+  Pair,
+  SimilarityTransform,
+  WarpType,
+} from "../types";
+import { coverageOfTransform } from "./similarity";
 import { evalTPS, fitTPS, kernelScale } from "./tps";
 
 export interface AlignOptions {
@@ -42,6 +49,55 @@ function imageToCanvas(img: LoadedImage): HTMLCanvasElement {
 /** Minimum control points required for each warp type. */
 export function minPoints(warpType: WarpType): number {
   return warpType === "homography" ? 4 : 3;
+}
+
+/**
+ * Manual alignment: draw the modern image into the historic frame using a
+ * similarity transform (move / rotate / uniform scale). No OpenCV, no solver —
+ * just a canvas draw, so it's cheap enough to run live as the user drags, and
+ * it cannot distort the photo. Produces the same AlignmentResult shape as the
+ * point-based path, so the preview, crop and export pipeline is identical.
+ */
+export function alignManual(
+  historic: LoadedImage,
+  modern: LoadedImage,
+  t: SimilarityTransform
+): AlignmentResult {
+  const frameWidth = historic.width;
+  const frameHeight = historic.height;
+
+  const historicCanvas = document.createElement("canvas");
+  historicCanvas.width = frameWidth;
+  historicCanvas.height = frameHeight;
+  historicCanvas.getContext("2d")!.drawImage(historic.el, 0, 0);
+
+  const modernCanvas = document.createElement("canvas");
+  modernCanvas.width = frameWidth;
+  modernCanvas.height = frameHeight;
+  const ctx = modernCanvas.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.setTransform(1, 0, 0, 1, t.tx, t.ty);
+  ctx.rotate(t.rotation);
+  ctx.scale(t.scale, t.scale);
+  ctx.drawImage(modern.el, 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  return {
+    historicCanvas,
+    modernCanvas,
+    frameWidth,
+    frameHeight,
+    coverage: coverageOfTransform(
+      t,
+      modern.width,
+      modern.height,
+      frameWidth,
+      frameHeight
+    ),
+    warpType: "manual",
+    similarity: t,
+    rmsError: 0,
+  };
 }
 
 /**
