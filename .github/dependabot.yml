@@ -8,6 +8,12 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # OpenCV.js 5.x is a prerelease and ~3 MB larger than 4.x, which
+      # overflows the PWA precache and bloats the mobile download for no
+      # security gain. Stay on 4.x until a stable 5.x is worth the size.
+      - dependency-name: "@techstark/opencv-js"
+        update-types: ["version-update:semver-major"]
     groups:
       # Bundle routine version bumps into one PR to cut noise; security fixes
       # still come through promptly.
