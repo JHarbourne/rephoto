@@ -102,7 +102,7 @@ export default function LineUpCheck({ historic, grabFrame, onClose }: Props) {
   const text = !hint
     ? ""
     : hint.axis === "ok"
-    ? "Left / right looks good"
+    ? "Left/right looks good"
     : `Step ${hint.axis === "left" ? "LEFT" : "RIGHT"}${
         hint.strength < 0.4 ? " a little" : ""
       }`;
@@ -117,7 +117,7 @@ export default function LineUpCheck({ historic, grabFrame, onClose }: Props) {
       </div>
       <p className="lc-note">
         Drag <b>C</b> to the building’s near corner and <b>L</b>/<b>R</b> to the
-        outer edge of each face — the same features on both photos. It compares
+        outer edge of each face, the same features on both photos. It compares
         how much of each face you can see and tells you which way to step.
         Left/right only for now.
       </p>

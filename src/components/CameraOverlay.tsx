@@ -229,7 +229,7 @@ export default function CameraOverlay({
   const shoot = () => {
     const v = videoRef.current;
     if (!v || !v.videoWidth) {
-      setStreamError("Camera frame not ready yet — give it a second.");
+      setStreamError("Camera frame not ready yet. Give it a second.");
       return;
     }
     const vw = v.videoWidth;

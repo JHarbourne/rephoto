@@ -312,7 +312,7 @@ export default function App() {
       <header className="app-header">
         <div className="brand">
           <h1>Rephoto</h1>
-          <p>A photo aligner — line up then and now for before/after sliders</p>
+          <p>A photo aligner. Line up then and now for before/after sliders</p>
         </div>
         <div className="view-tabs">
           <button
@@ -440,7 +440,7 @@ export default function App() {
           <p className="hint-line">
             Drag the faint photo to move it; <strong>pinch</strong> (or scroll)
             to zoom and rotate, until it sits over the one beneath. It can only
-            slide, turn and scale — it will never bend the picture.
+            slide, turn and scale. It will never bend the picture.
           </p>
 
           {historic && modern ? (
@@ -502,7 +502,7 @@ export default function App() {
           ) : (
             <div className="preview-empty">
               Upload a <strong>historic</strong> and a <strong>modern</strong>{" "}
-              photo to line them up — or capture one in Camera overlay.
+              photo to line them up, or capture one in Camera overlay.
             </div>
           )}
         </>
@@ -603,7 +603,7 @@ export default function App() {
           )}
           {mode === "slider" && (
             <label className="range">
-              Before / After
+              Before/After
               <input
                 type="range"
                 min={0}
@@ -686,7 +686,7 @@ export default function App() {
           className="btn"
           onClick={onExportJSON}
           disabled={!historic || !modern}
-          title="A small data file recording this alignment — for reproducing or editing it later. Most people won't need it."
+          title="A small data file recording this alignment, for reproducing or editing it later. Most people won't need it."
         >
           Export alignment JSON
         </button>
@@ -710,7 +710,7 @@ export default function App() {
           <>
             Line-up tips: get the two photos to roughly the same size first (
             <strong>Fit</strong>, then zoom), then nudge and rotate until a
-            straight edge — a roofline or kerb — sits on top of itself. Use{" "}
+            straight edge (a roofline or kerb) sits on top of itself. Use{" "}
             <strong>blink</strong> in the preview to spot anything still drifting.
           </>
         ) : (
