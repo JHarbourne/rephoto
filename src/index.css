@@ -695,6 +695,18 @@ body {
 .cam-btn:active { filter: brightness(1.12); }
 
 /* Secondary row of review actions: quieter than the Save / Next loop above. */
+/* The primary (Next / Save-or-share) row hugs its hint line below it. */
+.cam-review__bar:first-of-type { padding-bottom: 4px; }
+.cam-review__hint {
+  margin: 0;
+  padding: 0 16px 6px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.cam-review__hint strong { color: #fff; font-weight: 600; }
+
 .cam-review__bar--sub { padding-top: 0; }
 .cam-review__bar--sub .cam-btn { padding: 12px 16px; font-size: 14px; }
 

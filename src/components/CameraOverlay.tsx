@@ -369,11 +369,9 @@ export default function CameraOverlay({
             <img src={captured.url} alt="captured" />
           </figure>
         </div>
-        {/* Primary loop: keep this shot, then move to the next old photo. */}
+        {/* Primary loop: keep this shot, then move to the next old photo. The
+            green primary (save) sits on the right, iOS-style. */}
         <div className="cam-review__bar">
-          <button className="cam-btn primary" onClick={save}>
-            ⇪ Save to Photos
-          </button>
           <label className="cam-btn strong">
             ＋ Next photo
             <input
@@ -387,7 +385,14 @@ export default function CameraOverlay({
               }}
             />
           </label>
+          <button className="cam-btn primary" onClick={save}>
+            ⇪ Save or share
+          </button>
         </div>
+        <p className="cam-review__hint">
+          Save or share opens the iOS sheet; tap <strong>Save Image</strong>{" "}
+          there to add this photo to your library.
+        </p>
         {/* Alternatives: reshoot the same photo, or fine-tune on a big screen. */}
         <div className="cam-review__bar cam-review__bar--sub">
           <button className="cam-btn ghost" onClick={retake}>
